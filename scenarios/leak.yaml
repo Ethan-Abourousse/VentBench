@@ -1,0 +1,16 @@
+# Synthetic leak scenario; all values are nonclinical.
+dt: 0.01
+duration: 20.0
+cycle: 4.0
+inspiration: 1.5
+target: 15.0
+lung:
+  resistance: 10.0
+  compliance: 0.05
+  peep: 5.0
+  leak_resistance: 15.0
+pid:
+  kp: 2.0
+  ki: 2.0
+  kd: 0.0
+  maximum_pressure: 30.0

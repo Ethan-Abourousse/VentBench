@@ -1,0 +1,3 @@
+# Arbitrary demonstrator criteria, not clinical acceptance limits.
+max_mean_end_inspiration_error_cm_h2o: 2.0
+max_overshoot_cm_h2o: 1.0

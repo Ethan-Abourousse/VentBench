@@ -1,0 +1,17 @@
+"""Exercise dashboard scenarios without starting a browser server."""
+
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_dashboard_runs_nominal_and_leak_scenarios() -> None:
+    app = AppTest.from_file(str(ROOT / "dashboard" / "app.py"), default_timeout=30).run()
+    assert not app.exception
+    assert app.metric[0].value == "5"
+    nominal_volume = app.metric[2].value
+    app.selectbox[0].select("leak").run()
+    assert not app.exception
+    assert app.metric[2].value != nominal_volume
