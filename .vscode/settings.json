@@ -1,3 +1,4 @@
 {
-     "cmake.sourceDirectory": "/Users/ethanabourousse/projects/VentBench/cpp"
+     "cmake.sourceDirectory": "/Users/ethanabourousse/projects/VentBench/cpp",
+     "r.lsp.promptToInstall": false
 }
