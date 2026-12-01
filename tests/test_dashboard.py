@@ -15,3 +15,6 @@ def test_dashboard_runs_nominal_and_leak_scenarios() -> None:
     app.selectbox[0].select("leak").run()
     assert not app.exception
     assert app.metric[2].value != nominal_volume
+    app.selectbox[0].select("obstruction").run()
+    assert not app.exception
+    assert app.metric[2].value != nominal_volume

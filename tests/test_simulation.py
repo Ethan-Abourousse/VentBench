@@ -32,6 +32,14 @@ def test_leak_has_measurable_effect_in_closed_loop() -> None:
     assert leak[149].leak_flow_l_s > 0
 
 
+def test_obstruction_slows_initial_inspiration_and_expiration() -> None:
+    nominal = run(load_scenario(ROOT / "scenarios" / "nominal.yaml"))
+    obstructed = run(load_scenario(ROOT / "scenarios" / "obstruction.yaml"))
+    assert obstructed[0].flow_l_s < nominal[0].flow_l_s
+    assert obstructed[49].volume_l < nominal[49].volume_l
+    assert obstructed[399].volume_l > nominal[399].volume_l
+
+
 def test_pid_binding_rejects_bad_inputs_and_closed_handle() -> None:
     with PID(1, 1, 0, 5, 5, 30) as pid:
         with pytest.raises(ValueError):

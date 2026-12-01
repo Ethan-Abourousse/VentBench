@@ -6,11 +6,16 @@
 | VB-002 | `tests/test_simulation.py`: repeated deterministic run; random faults not yet implemented |
 | VB-003 | `tests/test_lung.py`: analytical RC response; `tests/test_simulation.py`: phase cycle |
 | VB-004 | `cpp/tests/test_pid.cpp`: saturation, anti-windup, reset |
-| VB-005 | `tests/test_lung.py` and `tests/test_simulation.py`: leak only; other faults pending |
+| VB-005 | `tests/test_lung.py` and `tests/test_simulation.py`: leak and static obstruction; other faults pending |
 | VB-006 | `tests/test_reporting.py`: `DEMO-001` and `DEMO-002`, including a deliberate FAIL |
 | VB-007 | `tests/test_reporting.py`: data exports; `tests/test_dashboard.py`: scenario switching |
-| VB-008 | Pending: agent, MIB, adapters and integration tests not implemented |
+| VB-008 | `tests/test_snmp.py`: loopback GET, updates, unknown OID, timeout, invalid data, port collision and separate-process client/agent; `docs/mibs/VENTBENCH-MIB.txt`: MIB |
 | VB-009 | `.github/workflows/ci.yml`: configured; GitHub execution requires publishing the repository |
+
+Flow processing is checked against known sequences and transitions in the
+included nominal, static leak and static obstruction scenarios in
+`tests/test_signal_processing.py`. These tests do not establish reliability
+under untested faults or clinical conditions.
 
 These are engineering checks for a teaching model, not clinical validation.
 Consult local test output and CI for actual execution status.

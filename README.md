@@ -10,17 +10,21 @@ synthetic acceptance checks, and a Streamlit dashboard.
 
 ## Current status
 
-Working: deterministic RC lung, passive expiration, optional constant leak,
+Working: deterministic RC lung, passive expiration, optional constant leak and
+static resistance-increase obstruction scenario,
 breathing-cycle state machine, native C++ PID with saturation and conditional
 integration, YAML scenarios, two configurable demonstration checks, CSV and
 self-contained HTML reports, and a dashboard comparing the selected scenario
-with a default nominal run. Python and Google Test tests and a GitHub Actions
-workflow are included.
+with a default nominal run. A read-only local SNMPv2c agent exposes a fixed
+simulation snapshot; a PySNMP client and experimental MIB are included. Python
+and Google Test tests and a GitHub Actions workflow are included.
+The dashboard also shows causal flow filtering and illustrative sign-transition
+detection.
 
-Not implemented: SNMP agent/client/MIB and device adapters; stochastic sensor
-faults and seed handling; obstruction and time-varying mechanics; communication
-loss; signal filtering and automatic phase detection; comprehensive response
-time/stability analysis; clinical or regulatory validation. See
+Not implemented: live SNMP streaming or adapters for other models; stochastic
+sensor faults and seed handling; time-varying mechanics or obstruction;
+communication-loss injection; robust phase detection under faults;
+comprehensive response time/stability analysis; clinical or regulatory validation. See
 [roadmap](docs/roadmap.md) for milestones and acceptance criteria.
 
 ## Architecture
@@ -34,6 +38,8 @@ flowchart LR
     S --> V[Metrics and synthetic verdicts]
     V --> R[CSV and HTML]
     V --> D[Streamlit / Plotly]
+    S -. Fixed snapshot .-> A[Loopback SNMP agent]
+    A -. SNMPv2c GET .-> N[SNMP client / model adapter]
 ```
 
 See the [technical specification](docs/technical-specification.md) for equations,
@@ -72,6 +78,7 @@ From the project root, after activating the environment and building C++:
 export PYTHONPATH=src
 python -m ventbench scenarios/nominal.yaml --output results/nominal
 python -m ventbench scenarios/leak.yaml --output results/leak
+python -m ventbench scenarios/obstruction.yaml --output results/obstruction
 streamlit run dashboard/app.py
 ```
 
@@ -82,6 +89,51 @@ changed in `config/thresholds.yaml` or selected using `--thresholds PATH`.
 Results and build directories are excluded from Git. The dashboard can adjust
 resistance, compliance and inspiratory target; it compares against the
 unchanged default nominal scenario and offers both downloads.
+
+The flow chart overlays a five-sample causal moving average and sign
+transitions inferred using a 0.02 L/s hysteresis threshold. The filter starts
+with a shorter window and introduces delay; the detector retains its last phase
+within the deadband. Detected flow direction is not necessarily the commanded
+phase or a clinical respiratory phase, especially during faults. Acceptance
+verdicts continue to use simulated phases, not inferred phases.
+
+## Local SNMP demonstration
+
+In one terminal, after setup:
+
+```bash
+export PYTHONPATH=src
+python -m ventbench.communication serve scenarios/nominal.yaml --sample-index 149
+```
+
+In a second terminal:
+
+```bash
+export PYTHONPATH=src
+python -m ventbench.communication read
+```
+
+Stop the agent with Ctrl+C. Both commands use IPv4 loopback (`127.0.0.1`) and
+UDP port 1161; `--port` changes the port, and `serve --port 0` selects an
+available port and prints it. The agent publishes a **fixed** simulation sample:
+it does not advance over time. Python integrations can explicitly call
+`VirtualAgent.update()` on the agent's event loop. A single multi-OID GET
+returns a coherent snapshot; failures, unknown objects and timeouts are errors.
+
+The protocol is SNMPv2c with the public community and no encryption or
+authentication. It is intentionally loopback-only, read-only, and unsuitable
+for production or real devices. No SET interface is exposed. The
+[MIB](docs/mibs/VENTBENCH-MIB.txt) defines signed Integer32 scalars under the
+**unregistered experimental** OID `1.3.6.1.3.9999.1`: this is not an assigned
+enterprise number and can collide with other experiments. Every scalar has
+instance suffix `.0`. Pressure, flow, volume, target, resistance and PEEP use a
+factor of 1,000; compliance uses 1,000,000; time uses milliseconds. Phase is
+1 for inspiration and 2 for expiration. Quantization rounds to the nearest
+integer and out-of-range values are rejected. The adapter in
+`src/ventbench/communication/schema.py` isolates these identifiers and units.
+The client uses a timeout of one second and zero retries by default; adjust
+with `read --timeout` and `--retries`. The timeout is per attempt, and scheduler
+and PySNMP timer resolution add overhead.
 
 ## Reproducible example
 

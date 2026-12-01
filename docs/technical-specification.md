@@ -21,16 +21,16 @@ flowchart LR
     Runner --> Analysis[Signal analysis and verdicts]
     Analysis --> CSV[CSV and HTML reports]
     Analysis --> UI[Streamlit / Plotly dashboard]
-    Lung -. adapter .-> SNMP[Virtual SNMP agent]
+    Runner -. fixed snapshot .-> SNMP[Virtual SNMP agent]
     SNMP -. UDP .-> Client[Python SNMP client]
 ```
 
 The simulation owns virtual time: no wall-clock timing is required for numerical
 results. The controller does not depend on Python or the lung model. A narrow
 C ABI allows Python to invoke a compiled C++ library with `ctypes`. SNMP is
-an optional observation and configuration boundary, not a control loop or a
-real-device integration. A scenario identifies its seed, step size, duration,
-lung, controller, breathing profile, faults and acceptance thresholds.
+an optional read-only observation boundary, not a control loop or a real-device
+integration. Scenarios define the step size, duration, lung, controller and
+breathing profile. Stochastic faults and seed configuration are planned.
 
 ## Physics and numerical assumptions
 
@@ -52,6 +52,12 @@ the RC time constant; numerical convergence must be tested. Inspiration
 tracks an alveolar-pressure target and expiration sets source pressure to
 PEEP, allowing passive exhalation. Pressure is alveolar model pressure;
 flow is circuit flow entering the lung, before the leak.
+The obstruction scenario represents a static increase in total series
+resistance. The model does not distinguish an obstructed circuit from increased
+airway resistance and does not model a time-varying or nonlinear blockage.
+Closed-loop compensation can reverse the ordering of nominal and obstructed
+volumes later in inspiration, so the first-inspiration transient and slower
+passive expiration, rather than a universal volume decrease, are checked.
 
 The discrete PID uses measured elapsed simulation time, output saturation and
 conditional integration to avoid integrating further into saturation. PID
@@ -61,6 +67,18 @@ Samples are stamped at the end of each timestep; flow values are evaluated at
 the start of that timestep. The simulation requires a timestep no greater than
 one tenth of the effective RC time constant, including the leak conductance.
 Phase lengths and total duration must be whole numbers of timesteps.
+
+## Flow processing
+
+The dashboard applies a causal moving mean to the circuit-flow samples. At
+startup it averages the available samples rather than padding with zeros. A
+two-sided hysteresis threshold assigns positive flow to inspiration and
+negative flow to expiration; inside the deadband the previous state is retained.
+Before the first threshold crossing the phase is unknown. A transition is
+reported only after an established state switches. Filtering and threshold
+crossings introduce latency and may misclassify flow during leaks, near-zero
+flow or other faults. The detector is a signal-processing demonstration, not
+a clinical phase detector; verification verdicts use simulated phases.
 
 ## Interfaces and quality requirements
 

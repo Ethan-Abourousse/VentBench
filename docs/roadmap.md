@@ -9,11 +9,15 @@ numbers below are synthetic engineering criteria, not clinical requirements.
    for a suitable timestep; volume remains nonnegative; seeded runs reproduce.
 3. **C++ controller:** Google Test covers saturation, anti-windup and reset;
    Python integration exercises the same compiled library and breathing FSM.
-4. **Virtual SNMP:** GET returns a known scalar through loopback; an unavailable
-   endpoint produces a bounded timeout; MIB and adapter mapping are documented.
-5. **Faults and signals:** leak and obstruction alter the expected signals;
-   noise is reproducible and sensor faults are observable; phase transitions,
-   tracking error and basic statistics are tested on known signals.
+4. **Virtual SNMP (implemented):** GET returns simulation scalars through
+   loopback; an unavailable endpoint produces a bounded timeout; MIB and
+   adapter mapping are documented. This is a fixed-snapshot, read-only
+   demonstrator, not live monitoring or real-device compatibility.
+5. **Faults and signals (in progress):** leak and static resistance-increase
+   obstruction are modeled; causal filtering and flow-sign transitions are
+   tested on known signals and the included degraded scenarios. Remaining:
+   reproducible noise and sensor faults, broader degraded-scenario phase
+   evaluation, and additional tracking/statistical analysis.
 6. **Verification:** nominal, boundary and degraded scenarios are run through
    configurable thresholds; intentional failures return FAIL; requirements,
    tests and results are traceable.

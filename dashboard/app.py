@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ventbench.reporting.export import write_csv, write_html
+from ventbench.signal_processing.flow import detect_phases, moving_average
 from ventbench.simulation import Sample, load_scenario, run
 from ventbench.verification.analysis import analyze, evaluate, load_thresholds
 
@@ -18,7 +19,7 @@ st.warning(
     "Educational simulation only. Parameters and thresholds are synthetic; "
     "not for clinical use or real medical devices."
 )
-profile = st.sidebar.selectbox("Scenario", ["nominal", "leak"])
+profile = st.sidebar.selectbox("Scenario", ["nominal", "leak", "obstruction"])
 base = load_scenario(ROOT / "scenarios" / f"{profile}.yaml")
 resistance = st.sidebar.number_input(
     "Resistance (cmH2O s/L)", min_value=0.1, value=base.lung.resistance, step=1.0
@@ -66,7 +67,32 @@ def chart(label: str, field: str, selected: list[Sample], reference: list[Sample
 
 
 chart("Alveolar pressure (cmH2O)", "pressure_cm_h2o", samples, baseline)
-chart("Circuit flow (L/s)", "flow_l_s", samples, baseline)
+filtered_flow = moving_average((sample.flow_l_s for sample in samples), window=5)
+_, transitions = detect_phases(filtered_flow, threshold=0.02)
+flow_figure = go.Figure()
+for label, data in [("Selected", samples), ("Default nominal", baseline)]:
+    flow_figure.add_scatter(
+        x=[sample.time_s for sample in data],
+        y=[sample.flow_l_s for sample in data],
+        name=label, mode="lines",
+    )
+flow_figure.add_scatter(
+    x=[sample.time_s for sample in samples], y=filtered_flow,
+    name="Selected, filtered", mode="lines",
+)
+flow_figure.add_scatter(
+    x=[samples[event.index].time_s for event in transitions],
+    y=[filtered_flow[event.index] for event in transitions],
+    text=[event.phase for event in transitions],
+    name="Detected sign transitions", mode="markers",
+    marker={"size": 8, "symbol": "x"},
+)
+flow_figure.update_layout(title="Circuit flow (L/s)", xaxis_title="Time (s)", yaxis_title="Flow (L/s)")
+st.plotly_chart(flow_figure, width="stretch")
+st.caption(
+    "Flow sign inferred with a five-sample causal mean and ±0.02 L/s hysteresis; "
+    "markers indicate sign changes, not clinically validated phase detection."
+)
 chart("Volume above rest (L)", "volume_l", samples, baseline)
 st.subheader("Synthetic acceptance criteria")
 for verdict in verdicts:

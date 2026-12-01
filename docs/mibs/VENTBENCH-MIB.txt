@@ -1,0 +1,90 @@
+VENTBENCH-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, experimental
+        FROM SNMPv2-SMI;
+
+ventBench MODULE-IDENTITY
+    LAST-UPDATED "202612010000Z"
+    ORGANIZATION "VentBench educational project"
+    CONTACT-INFO "No support for clinical use"
+    DESCRIPTION
+        "Synthetic, read-only virtual ventilator measurements. This subtree
+         is unregistered and is used only for loopback experiments. It is
+         not a registered enterprise OID and must not be used in production."
+    ::= { experimental 9999 }
+
+ventBenchSnapshot OBJECT IDENTIFIER ::= { ventBench 1 }
+
+vbTime OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "milliseconds"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Virtual simulation time at the end of the sample."
+    ::= { ventBenchSnapshot 1 }
+
+vbPressure OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.001 cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Alveolar model pressure at the end of the sample."
+    ::= { ventBenchSnapshot 2 }
+
+vbFlow OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.001 L/s"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Signed circuit flow at the beginning of the sample."
+    ::= { ventBenchSnapshot 3 }
+
+vbVolume OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.001 L"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Volume above rest at the end of the sample."
+    ::= { ventBenchSnapshot 4 }
+
+vbSetpoint OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.001 cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Pressure target during the sample."
+    ::= { ventBenchSnapshot 5 }
+
+vbPhase OBJECT-TYPE
+    SYNTAX INTEGER { inspiration(1), expiration(2) }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Breathing phase during the sample."
+    ::= { ventBenchSnapshot 6 }
+
+vbResistance OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.001 cmH2O s/L"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Synthetic respiratory resistance."
+    ::= { ventBenchSnapshot 7 }
+
+vbCompliance OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.000001 L/cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Synthetic lung compliance."
+    ::= { ventBenchSnapshot 8 }
+
+vbPeep OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.001 cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Synthetic baseline pressure."
+    ::= { ventBenchSnapshot 9 }
+
+END
