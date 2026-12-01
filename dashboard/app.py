@@ -1,16 +1,20 @@
 """Local educational dashboard for VentBench."""
 
+import asyncio
 import tempfile
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import plotly.graph_objects as go
 import streamlit as st
 
 from ventbench.reporting.export import write_csv, write_html
+from ventbench.communication.schema import ADAPTERS
+from ventbench.models.profiles import apply_profile, load_profiles
 from ventbench.signal_processing.flow import assess_transitions, detect_phases, moving_average
 from ventbench.simulation import Sample, load_scenario, run
 from ventbench.verification.analysis import analyze, evaluate, load_thresholds
+from ventbench.verification.snmp_pipeline import run_snmp_verification
 
 ROOT = Path(__file__).resolve().parents[1]
 st.set_page_config(page_title="VentBench", layout="wide")
@@ -19,10 +23,19 @@ st.warning(
     "Educational simulation only. Parameters and thresholds are synthetic; "
     "not for clinical use or real medical devices."
 )
-profile = st.sidebar.selectbox(
+scenario_name = st.sidebar.selectbox(
     "Scenario", ["nominal", "boundary", "leak", "obstruction", "sensor_fault", "actuator_fault", "dynamic_lung"]
 )
-base = load_scenario(ROOT / "scenarios" / f"{profile}.yaml")
+base = load_scenario(ROOT / "scenarios" / f"{scenario_name}.yaml")
+profiles = load_profiles(ROOT / "config" / "respiratory-profiles.yaml")
+profile_name = st.sidebar.selectbox(
+    "Synthetic respiratory profile",
+    ["Scenario settings", *profiles],
+    help="Profiles are configurable software-only examples, not patient categories.",
+)
+if profile_name != "Scenario settings":
+    base = apply_profile(base, profiles[profile_name])
+device_name = st.sidebar.selectbox("Virtual SNMP device", tuple(ADAPTERS))
 resistance = st.sidebar.number_input(
     "Resistance (cmH2O s/L)", min_value=0.1, value=base.lung.resistance, step=1.0
 )
@@ -49,10 +62,54 @@ except (ValueError, RuntimeError, OSError) as exc:
     st.error(f"Cannot run simulation: {exc}")
     st.stop()
 
+st.caption(
+    f"Scenario: {scenario_name}; profile: {profile_name}; virtual device: {device_name}. "
+    "All respiratory profiles and device mappings are synthetic."
+)
 cols = st.columns(3)
 cols[0].metric("Complete inspirations", metrics.completed_breaths)
 cols[1].metric("Mean end-inspiration error", f"{metrics.mean_end_inspiration_error_cm_h2o:.2f} cmH2O")
 cols[2].metric("Mean end-inspiration volume", f"{metrics.mean_end_inspiration_volume_l:.3f} L")
+if st.button("Run live SNMP verification"):
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory)
+        try:
+            live_result = asyncio.run(run_snmp_verification(
+                scenario,
+                load_thresholds(ROOT / "config" / "thresholds.yaml"),
+                output,
+                adapter=ADAPTERS[device_name](),
+            ))
+        except (ValueError, RuntimeError, OSError) as exc:
+            st.error(f"Live verification failed: {exc}")
+        else:
+            st.subheader("Live SNMP verification")
+            st.write(
+                f"Result: {'PASS' if live_result.passed else 'FAIL'}; "
+                f"{live_result.acquisitions} acquisitions; "
+                f"{len(live_result.communication_errors)} communication errors; "
+                f"{live_result.recoveries} recoveries."
+            )
+            st.json(asdict(live_result))
+            st.download_button(
+                "Download live verification JSON",
+                (output / "verification.json").read_bytes(),
+                "verification.json",
+                "application/json",
+            )
+            st.download_button(
+                "Download SNMP acquisition CSV",
+                (output / "acquired-samples.csv").read_bytes(),
+                "acquired-samples.csv",
+                "text/csv",
+            )
+            if (output / "verification-report.html").exists():
+                st.download_button(
+                    "Download live verification HTML",
+                    (output / "verification-report.html").read_bytes(),
+                    "verification-report.html",
+                    "text/html",
+                )
 st.subheader("Comparison with default nominal scenario")
 st.caption(
     "Shading marks the configured injection interval, not an automatically detected alarm. "

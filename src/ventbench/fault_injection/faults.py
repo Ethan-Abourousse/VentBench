@@ -39,6 +39,7 @@ class FaultConfig:
     resistance_multiplier: float = 1.0
     compliance_multiplier: float = 1.0
     actuator_max: float | None = None
+    communication_loss: bool = False
     pressure_sensor: SensorFault = field(default_factory=SensorFault)
     flow_sensor: SensorFault = field(default_factory=SensorFault)
     volume_sensor: SensorFault = field(default_factory=SensorFault)
@@ -65,6 +66,8 @@ class FaultConfig:
         for name in ("pressure_sensor", "flow_sensor", "volume_sensor"):
             if not isinstance(getattr(self, name), SensorFault):
                 raise ValueError(f"{name} must be a sensor fault")
+        if not isinstance(self.communication_loss, bool):
+            raise ValueError("communication_loss must be a boolean")
 
     def labels(self) -> tuple[str, ...]:
         """Describe configured faults without implying anomaly detection."""
@@ -77,6 +80,8 @@ class FaultConfig:
             labels.append("compliance")
         if self.actuator_max is not None:
             labels.append("actuator_limit")
+        if self.communication_loss:
+            labels.append("communication_loss")
         for name in ("pressure_sensor", "flow_sensor", "volume_sensor"):
             if getattr(self, name).enabled:
                 labels.append(name)

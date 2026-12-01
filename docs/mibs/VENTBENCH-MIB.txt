@@ -29,7 +29,7 @@ vbPressure OBJECT-TYPE
     UNITS "0.001 cmH2O"
     MAX-ACCESS read-only
     STATUS current
-    DESCRIPTION "Alveolar model pressure at the end of the sample."
+    DESCRIPTION "Measured alveolar model pressure at the end of the sample."
     ::= { ventBenchSnapshot 2 }
 
 vbFlow OBJECT-TYPE
@@ -37,7 +37,7 @@ vbFlow OBJECT-TYPE
     UNITS "0.001 L/s"
     MAX-ACCESS read-only
     STATUS current
-    DESCRIPTION "Signed circuit flow at the beginning of the sample."
+    DESCRIPTION "Measured signed circuit flow at the beginning of the sample."
     ::= { ventBenchSnapshot 3 }
 
 vbVolume OBJECT-TYPE
@@ -45,7 +45,7 @@ vbVolume OBJECT-TYPE
     UNITS "0.001 L"
     MAX-ACCESS read-only
     STATUS current
-    DESCRIPTION "Volume above rest at the end of the sample."
+    DESCRIPTION "Measured volume above rest at the end of the sample."
     ::= { ventBenchSnapshot 4 }
 
 vbSetpoint OBJECT-TYPE
@@ -86,5 +86,78 @@ vbPeep OBJECT-TYPE
     STATUS current
     DESCRIPTION "Synthetic baseline pressure."
     ::= { ventBenchSnapshot 9 }
+
+ventBenchCompact OBJECT IDENTIFIER ::= { ventBenchSnapshot 2 }
+
+vbcPhase OBJECT-TYPE
+    SYNTAX INTEGER { inspiration(1), expiration(2) }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter breathing phase."
+    ::= { ventBenchCompact 1 }
+
+vbcPressure OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.01 cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter pressure."
+    ::= { ventBenchCompact 2 }
+
+vbcFlow OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.0001 L/s"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter signed flow."
+    ::= { ventBenchCompact 3 }
+
+vbcVolume OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.0001 L"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter volume above rest."
+    ::= { ventBenchCompact 4 }
+
+vbcTime OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.01 seconds"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter virtual simulation time."
+    ::= { ventBenchCompact 5 }
+
+vbcSetpoint OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.01 cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter pressure target."
+    ::= { ventBenchCompact 6 }
+
+vbcPeep OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.01 cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter synthetic baseline pressure."
+    ::= { ventBenchCompact 7 }
+
+vbcResistance OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.01 cmH2O s/L"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter synthetic respiratory resistance."
+    ::= { ventBenchCompact 8 }
+
+vbcCompliance OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.0001 L/cmH2O"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Compact adapter synthetic lung compliance."
+    ::= { ventBenchCompact 9 }
 
 END

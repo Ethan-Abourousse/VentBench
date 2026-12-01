@@ -19,6 +19,7 @@ jobs:
       - run: python -m pytest -q
       - run: PYTHONPATH=src python -m ventbench scenarios/nominal.yaml --output results/nominal
       - run: PYTHONPATH=src python -m ventbench.verification --output results/suite
+      - run: PYTHONPATH=src python -m ventbench.verification.snmp_pipeline scenarios/live-smoke.yaml --output results/snmp-verification --step-period 0.05 --acquisition-period 0.05
       - uses: actions/upload-artifact@v4
         if: always()
         with:

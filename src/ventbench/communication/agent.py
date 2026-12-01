@@ -10,7 +10,12 @@ from pysnmp.entity import config, engine
 from pysnmp.entity.rfc3413 import cmdrsp, context
 from pysnmp.proto.api import v2c
 
-from ventbench.communication.schema import ROOT_OID, Snapshot, VirtualVentilatorAdapter
+from ventbench.communication.schema import (
+    ROOT_OID,
+    Snapshot,
+    SnapshotAdapter,
+    VirtualVentilatorAdapter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +23,11 @@ logger = logging.getLogger(__name__)
 class VirtualAgent:
     """An asyncio SNMP agent bound exclusively to IPv4 loopback."""
 
-    def __init__(self, snapshot: Snapshot) -> None:
-        self._values = VirtualVentilatorAdapter.encode(snapshot)
+    def __init__(
+        self, snapshot: Snapshot, adapter: SnapshotAdapter | None = None
+    ) -> None:
+        self.adapter = adapter or VirtualVentilatorAdapter()
+        self._values = self.adapter.encode(snapshot)
         self._engine: engine.SnmpEngine | None = None
         self._port: int | None = None
         self._responders: list[object] = []
@@ -34,7 +42,7 @@ class VirtualAgent:
 
     def update(self, snapshot: Snapshot) -> None:
         """Replace all fields on the agent's event loop; callers control virtual time."""
-        self._values = VirtualVentilatorAdapter.encode(snapshot)
+        self._values = self.adapter.encode(snapshot)
 
     def set_communication_loss(self, enabled: bool) -> None:
         """Enable or disable deliberate packet loss on the agent's event loop."""
@@ -81,7 +89,7 @@ class VirtualAgent:
                 def getValue(self, name: object, **context: object) -> object:
                     return self.getSyntax().clone(agent._values[self.index])
 
-            for index, scalar in enumerate(VirtualVentilatorAdapter.scalars):
+            for index, scalar in enumerate(self.adapter.scalars):
                 oid = scalar.oid[:-1]
                 builder.export_symbols(
                     "__VENTBENCH-MIB",

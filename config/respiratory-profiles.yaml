@@ -1,0 +1,26 @@
+# Entirely synthetic profiles for software verification demonstrations.
+# These do not describe patient groups or clinical ventilation settings.
+nominal:
+  resistance_cm_h2o_s_l: 10.0
+  compliance_l_per_cm_h2o: 0.05
+  cycle_s: 4.0
+  inspiration_s: 1.5
+  description: Reference mechanics with a moderate synthetic cycle.
+stiff_slow:
+  resistance_cm_h2o_s_l: 18.0
+  compliance_l_per_cm_h2o: 0.025
+  cycle_s: 5.0
+  inspiration_s: 2.0
+  description: Higher resistance, lower compliance and a slower synthetic pattern.
+resistive_fast:
+  resistance_cm_h2o_s_l: 24.0
+  compliance_l_per_cm_h2o: 0.07
+  cycle_s: 3.0
+  inspiration_s: 1.0
+  description: Higher resistance, higher compliance and a faster synthetic pattern.
+compliant_slow:
+  resistance_cm_h2o_s_l: 8.0
+  compliance_l_per_cm_h2o: 0.09
+  cycle_s: 5.0
+  inspiration_s: 1.8
+  description: Lower resistance, higher compliance and a slower synthetic pattern.

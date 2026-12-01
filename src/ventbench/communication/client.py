@@ -1,6 +1,8 @@
 """SNMP client for virtual VentBench devices."""
 
+from dataclasses import dataclass
 from math import isfinite
+from time import monotonic
 from typing import Protocol
 
 from pysnmp.hlapi.v3arch.asyncio import (
@@ -14,21 +16,15 @@ from pysnmp.hlapi.v3arch.asyncio import (
 )
 from pysnmp.proto import rfc1902, rfc1905
 
-from ventbench.communication.schema import Scalar, Snapshot, VirtualVentilatorAdapter
+from ventbench.communication.schema import (
+    Snapshot,
+    SnapshotAdapter,
+    VirtualVentilatorAdapter,
+)
 
 
 class SnmpError(RuntimeError):
     """SNMP communication or response error."""
-
-
-class SnapshotAdapter(Protocol):
-    """Model-specific mapping kept separate from network transport."""
-
-    scalars: tuple[Scalar, ...]
-
-    def decode(self, values: tuple[int, ...]) -> Snapshot:
-        """Convert wire values to a common snapshot."""
-        ...
 
 
 async def read_snapshot(
@@ -77,3 +73,67 @@ async def read_snapshot(
             raise SnmpError(f"Invalid SNMP data: {exc}") from exc
     finally:
         snmp_engine.close_dispatcher()
+
+
+class StaleMeasurementError(SnmpError):
+    """Device returned the same quantized simulation timestamp for too long."""
+
+
+@dataclass(frozen=True)
+class AcquiredMeasurement:
+    """A device snapshot with local monotonic acquisition time."""
+
+    snapshot: Snapshot
+    acquired_at_s: float
+    device_name: str
+
+
+class VentilatorDevice(Protocol):
+    """Common acquisition interface for virtual ventilator devices."""
+
+    device_name: str
+
+    async def acquire(self) -> AcquiredMeasurement:
+        """Acquire one validated snapshot or raise an explicit communication error."""
+        ...
+
+
+class SnmpVentilatorDevice:
+    """Stateful, loopback-only device client with non-advancing-time detection."""
+
+    def __init__(
+        self,
+        port: int,
+        adapter: SnapshotAdapter | None = None,
+        timeout: float = 0.2,
+        retries: int = 0,
+        stale_after_s: float = 1.0,
+    ) -> None:
+        if not isfinite(stale_after_s) or stale_after_s <= 0:
+            raise ValueError("stale_after_s must be finite and positive")
+        self.adapter = adapter or VirtualVentilatorAdapter()
+        self.device_name = self.adapter.model_name
+        self.port = port
+        self.timeout = timeout
+        self.retries = retries
+        self.stale_after_s = stale_after_s
+        self._last_source_time: float | None = None
+        self._last_progress_at: float | None = None
+
+    async def acquire(self) -> AcquiredMeasurement:
+        """Read a sample and reject it once the source timestamp stops advancing."""
+        now = monotonic()
+        snapshot = await read_snapshot(
+            self.port, self.timeout, self.retries, self.adapter
+        )
+        if self._last_source_time is None or snapshot.time_s > self._last_source_time:
+            self._last_progress_at = now
+        elif snapshot.time_s < self._last_source_time:
+            self._last_progress_at = now
+        elif self._last_progress_at is not None and now - self._last_progress_at > self.stale_after_s:
+            raise StaleMeasurementError(
+                f"{self.device_name} simulation time has not advanced for "
+                f"{now - self._last_progress_at:.3f}s"
+            )
+        self._last_source_time = snapshot.time_s
+        return AcquiredMeasurement(snapshot, now, self.device_name)

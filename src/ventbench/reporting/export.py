@@ -19,7 +19,8 @@ def write_csv(path: Path, samples: list[Sample]) -> None:
 
 def write_html(
     path: Path, scenario: Scenario, metrics: Metrics, verdicts: list[Verdict],
-    samples: list[Sample],
+    samples: list[Sample], note: str | None = None,
+    sample_fields: tuple[str, ...] | None = None,
 ) -> None:
     """Write a self-contained HTML document with configuration and samples."""
     def table(headers: list[str], rows: list[list[object]]) -> str:
@@ -36,8 +37,14 @@ def write_html(
         [v.requirement, v.metric, v.value, v.operator, v.threshold, "PASS" if v.passed else "FAIL"]
         for v in verdicts
     ]
-    sample_fields = [field.name for field in fields(Sample)]
-    sample_rows = [[getattr(sample, key) for key in sample_fields] for sample in samples]
+    displayed_sample_fields = (
+        list(sample_fields) if sample_fields is not None
+        else [field.name for field in fields(Sample)]
+    )
+    sample_rows = [
+        [getattr(sample, key) for key in displayed_sample_fields]
+        for sample in samples
+    ]
     content = (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<title>VentBench simulation report</title>"
@@ -46,10 +53,11 @@ def write_html(
         "<h1>VentBench simulation report</h1>"
         "<p>Educational simulation only. Synthetic parameters and thresholds; "
         "not clinically or regulatorily validated.</p>"
-        "<h2>Scenario</h2>" + table(["Parameter", "Value"], scenario_rows)
+        + (f"<p>{html.escape(note)}</p>" if note else "")
+        + "<h2>Scenario</h2>" + table(["Parameter", "Value"], scenario_rows)
         + "<h2>Metrics</h2>" + table(["Metric", "Value"], metric_rows)
         + "<h2>Verdicts</h2>"
         + table(["Requirement", "Metric", "Value", "Operator", "Threshold", "Verdict"], verdict_rows)
-        + "<h2>Samples</h2>" + table(sample_fields, sample_rows) + "</body></html>"
+        + "<h2>Samples</h2>" + table(displayed_sample_fields, sample_rows) + "</body></html>"
     )
     path.write_text(content, encoding="utf-8")

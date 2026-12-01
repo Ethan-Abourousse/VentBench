@@ -1,0 +1,16 @@
+# Short synthetic scenario for loopback SNMP pipeline checks in CI.
+dt: 0.05
+duration: 8.0
+cycle: 4.0
+inspiration: 1.5
+target: 15.0
+seed: 7
+lung:
+  resistance: 10.0
+  compliance: 0.05
+  peep: 5.0
+pid:
+  kp: 2.0
+  ki: 1.0
+  kd: 0.0
+  maximum_pressure: 30.0

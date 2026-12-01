@@ -11,18 +11,20 @@ synthetic acceptance checks, and a Streamlit dashboard.
 ## Current status
 
 Working: RC lung, breathing-cycle state machine, native C++ PID, seeded sensor
-noise/drift/freeze, timed leak, obstruction, compliance and actuator faults,
-local SNMP packet-loss injection, filtering, flow-sign detection, and tracking
-and finite-window response analysis. YAML scenarios, configurable synthetic
-verdicts, a seven-case verification suite, CSV/HTML/JSON reports, and a
-Streamlit dashboard are included.
+noise/drift/freeze, timed leak, obstruction, compliance, actuator and
+communication faults, fixed and live loopback SNMP, two interchangeable
+synthetic device adapters, signal filtering and flow-sign detection. Configurable
+respiratory profiles, an SNMP-acquired end-to-end verification pipeline, a
+seven-case offline suite, CSV/HTML/JSON artifacts, and an interactive dashboard
+are included.
 
-Limitations: the SNMP agent serves fixed snapshots, not live streaming; no
-other device adapters are implemented. Phase inference has not been validated
-for arbitrary faults. Finite-window response metrics do not prove stability.
-The project is not clinically or regulatorily validated. The GitHub Actions
-workflow is configured, but its execution on GitHub requires publishing the
-current changes. See [roadmap](docs/roadmap.md) for milestone evidence.
+Limitations: phase inference has not been validated for arbitrary faults.
+Finite-window response metrics do not prove stability, and the live SNMP
+pipeline evaluates only measurements that it successfully acquires. The project
+is not clinically or regulatorily validated and cannot connect to real devices.
+The updated CI workflow includes a live local SNMP smoke run; its execution on
+GitHub requires publishing these changes. See the [roadmap](docs/roadmap.md)
+and [traceability matrix](docs/requirements-traceability.csv) for evidence.
 
 ## Architecture
 
@@ -35,8 +37,11 @@ flowchart LR
     S --> V[Metrics and synthetic verdicts]
     V --> R[CSV and HTML]
     V --> D[Streamlit / Plotly]
-    S -. Fixed snapshot .-> A[Loopback SNMP agent]
-    A -. SNMPv2c GET .-> N[SNMP client / model adapter]
+    S --> L[Live sample publisher]
+    L --> A[Loopback SNMP agent]
+    A --> N[SNMP client / device adapter]
+    N --> V[Acquisition, flow transitions and acceptance checks]
+    V --> R[Timed acquisition CSV / JSON / HTML]
 ```
 
 See the [technical specification](docs/technical-specification.md) for equations,
@@ -90,6 +95,20 @@ unchanged default nominal scenario and offers both downloads. Timed fault
 settings are specified in scenario YAML. The dashboard shades configured
 fault intervals and overlays physical truth and measurements; shading is not
 an automatically detected anomaly.
+
+The dashboard also lets you select a synthetic respiratory profile and one of
+the two simulated SNMP mappings. **Run live SNMP verification** streams the
+active scenario to the loopback agent, acquires measurements, reports
+communication gaps and recovery, checks measured-flow transitions, and offers
+CSV/JSON/HTML output. Acquired SNMP measurements do not contain physical
+ground truth; the pipeline explicitly does not infer sensor accuracy.
+
+Synthetic profiles are defined in
+[`config/respiratory-profiles.yaml`](config/respiratory-profiles.yaml). They
+change resistance, compliance, cycle duration and inspiratory duration, but
+they are not patient categories, clinical settings or validated breathing
+patterns. `docs/requirements-traceability.csv` maps requirements to code and
+tests.
 
 The suite manifest defines expected individual performance verdicts. The
 included actuator fault intentionally fails `DEMO-001`; the suite reports a
@@ -147,13 +166,40 @@ python -m ventbench.communication read
 
 Stop the agent with Ctrl+C. Both commands use IPv4 loopback (`127.0.0.1`) and
 UDP port 1161; `--port` changes the port, and `serve --port 0` selects an
-available port and prints it. The agent publishes a **fixed** simulation sample:
-it does not advance over time. Python integrations can explicitly call
-`VirtualAgent.update()` on the agent's event loop. A single multi-OID GET
-returns a coherent snapshot; failures, unknown objects and timeouts are errors.
+available port and prints it. The `serve` command retains its **fixed-snapshot**
+behavior. To publish advancing samples, use:
+
+```bash
+python -m ventbench.communication live scenarios/nominal.yaml \
+  --adapter ventbench-compact --profile stiff_slow --port 1161
+```
+
+The `live` command updates a complete snapshot at every virtual timestep;
+`--step-period` controls wall-clock pacing without changing numerical
+simulation time. Communication-loss intervals are injected by scenario faults
+and restored when the stream ends or is cancelled. The common device client
+can select `ventbench-standard` or `ventbench-compact`; each has distinct OIDs
+and integer scales. A single multi-OID GET returns a coherent snapshot;
+failures, unknown objects and timeouts are errors. Fixed mode also accepts
+`--adapter` on both `serve` and `read` so the same selected mapping is used at
+each end.
 SNMP pressure, flow and volume are sensor measurements, including injected
-sensor faults, not the physical ground truth. To simulate total communication
-loss, add `--drop-requests` to `serve`; the client times out. In Python,
+sensor faults, not the physical ground truth. Run the automated live
+acquisition and verification pipeline (also used by CI) with:
+
+```bash
+python -m ventbench.verification.snmp_pipeline scenarios/live-smoke.yaml \
+  --output results/snmp-verification --adapter ventbench-standard \
+  --step-period 0.05 --acquisition-period 0.05
+```
+
+Artifacts include acquired sample and timing CSV files, verification JSON,
+and an HTML report when a complete inspiration/expiration was acquired.
+Communication errors, stale measurements, recoveries, acquisition cadence and
+flow-transition coverage are recorded. Acceptance metrics use acquired
+measurements, not inaccessible physical ground truth; sensor-error accuracy is
+explicitly marked unavailable. To simulate total communication loss, add
+`--drop-requests` to `serve`; the client times out. In Python,
 `VirtualAgent.set_communication_loss(True/False)` toggles and recovers loss.
 
 The protocol is SNMPv2c with the public community and no encryption or
@@ -167,6 +213,10 @@ factor of 1,000; compliance uses 1,000,000; time uses milliseconds. Phase is
 1 for inspiration and 2 for expiration. Quantization rounds to the nearest
 integer and out-of-range values are rejected. The adapter in
 `src/ventbench/communication/schema.py` isolates these identifiers and units.
+The compact adapter uses its own `.2.1.0`–`.2.9.0` mapping and signal-specific
+scales (pressure, target, PEEP and resistance ×100; flow, volume and compliance
+×10,000; time ×100); phase remains integer-coded. These identifiers are equally
+experimental and do not imply compatibility with another system.
 The client uses a timeout of one second and zero retries by default; adjust
 with `read --timeout` and `--retries`. The timeout is per attempt, and scheduler
 and PySNMP timer resolution add overhead.

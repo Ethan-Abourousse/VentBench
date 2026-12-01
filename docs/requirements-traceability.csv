@@ -1,0 +1,15 @@
+Requirement,Requirement statement,Implementation,Verification,Status
+VB-001,Validate explicit scenario parameters and units,simulation.py and YAML scenarios,test_simulation.py and test_lung.py,Implemented
+VB-002,Reproduce identical samples for identical seeds,simulation.py and fault_injection/faults.py,test_faults.py,Implemented
+VB-003,Produce timed pressure flow volume phase and command samples,simulation.py,test_simulation.py,Implemented
+VB-004,Bound PID output and test anti-windup,cpp/src and controllers/pid.py,cpp/tests/test_pid.cpp and test_faults.py,Implemented
+VB-005,Inject timed physical sensor and communication faults,fault_injection/faults.py and communication/agent.py,test_faults.py and test_snmp.py,Implemented
+VB-006,Record synthetic acceptance values thresholds and verdicts,verification/analysis.py and verification/suite.py,test_reporting.py and test_verification_suite.py,Implemented
+VB-007,Export data and present comparable dashboard results,reporting/export.py and dashboard/app.py,test_reporting.py and test_dashboard.py,Implemented
+VB-008,Expose measurements using local read-only SNMP and model-specific mappings,communication/agent.py and communication/schema.py,test_snmp.py,Implemented
+VB-009,Run Python and C++ tests in CI and publish artifacts,.github/workflows/ci.yml,GitHub Actions workflow and uploaded artifacts,Configured; current branch execution pending publication
+VB-010,Publish advancing simulation samples during live playback,communication/live.py and communication/__main__.py live command,test_live_stream.py and test_snmp_pipeline.py,Implemented
+VB-011,Support two simulated adapters with distinct OIDs and per-signal scaling,communication/schema.py and communication/client.py,test_snmp.py round trips,Implemented
+VB-012,Acquire live measurements over SNMP and generate automated verification reports,verification/snmp_pipeline.py,test_snmp_pipeline.py and CI live-smoke command,Implemented
+VB-013,Configure distinct synthetic mechanics and breathing patterns,config/respiratory-profiles.yaml and models/profiles.py,test_profiles.py and pipeline profile test,Implemented
+VB-014,Verify timeout interruptions stale values recovery device switching and timing,communication/client.py and verification/snmp_pipeline.py,test_snmp.py test_live_stream.py and test_snmp_pipeline.py,Implemented

@@ -21,8 +21,11 @@ flowchart LR
     Runner --> Analysis[Signal analysis and verdicts]
     Analysis --> CSV[CSV and HTML reports]
     Analysis --> UI[Streamlit / Plotly dashboard]
-    Runner -. fixed snapshot .-> SNMP[Virtual SNMP agent]
-    SNMP -. UDP .-> Client[Python SNMP client]
+    Runner --> Stream[Time-paced sample publisher]
+    Stream --> SNMP[Loopback virtual SNMP agent]
+    SNMP --> Client[SNMP client and device adapter]
+    Client --> Pipeline[Live acquisition and verification]
+    Pipeline --> CSV[Acquisition timing, CSV, JSON and HTML]
 ```
 
 The simulation owns virtual time: no wall-clock timing is required for numerical
@@ -99,9 +102,33 @@ unexpected downstream fault limit; integrator windup during that fault is
 therefore possible and is part of this simplified fault simulation.
 
 The SNMP snapshot exposes sensor measurements rather than physical ground
-truth, and the sample's actual resistance and compliance. Explicit packet loss
-is separate from virtual time: `VirtualAgent.set_communication_loss` drops
-requests until disabled; a client observes a timeout rather than stale data.
+truth, and the sample's actual resistance and compliance. The original `serve`
+command remains fixed-snapshot. The `live` command calls `VirtualAgent.update`
+as virtual samples are generated, pacing wall time independently from the
+physical `dt`. A scenario's communication-loss interval makes the local agent
+drop packets; the live publisher restores communication on completion or
+cancellation.
+
+`ventbench-standard` retains the documented experimental root OIDs and original
+scaling. `ventbench-compact` maps the same common snapshot through alternate
+sub-identifiers and scales (pressure, target, PEEP and resistance ×100; flow,
+volume and compliance ×10,000; time ×100). Both adapters implement one common
+snapshot interface. Selecting an adapter is a software-side mapping choice;
+neither represents compatibility with a commercial or physical ventilator.
+
+The SNMP verification pipeline acquires during active streaming, tracks
+monotonic acquisition timing and communication gaps, detects phases from
+measured flow, matches transitions to acquired device phase, and evaluates the
+existing synthetic pressure acceptance criteria. Reports distinguish
+performance verdicts from acquisition errors/recoveries. Only received
+measurements are available at this boundary, so physical sensor error cannot
+be calculated; its legacy field is explicitly identified as unavailable rather
+than treated as evidence of sensor accuracy.
+
+`config/respiratory-profiles.yaml` defines synthetic combinations of resistance,
+compliance, cycle duration and inspiratory duration. These profiles are
+parameterized software examples, not patient categories, prescriptions, or
+clinical breathing patterns.
 
 ## Performance metrics
 
@@ -154,6 +181,23 @@ This comparison relies on simulation ground truth and is not an alarm.
   surfaced; adapters shall isolate device-specific identifiers.
 * `VB-009`: Python and C++ tests shall run unattended in CI, with deterministic
   numerical tests and negative cases.
+* `VB-010`: the live publisher shall update complete snapshots during a running
+  simulation while the fixed-snapshot command remains available.
+* `VB-011`: at least two simulated adapters shall expose a common snapshot
+  interface with distinct documented OIDs and signal scaling.
+* `VB-012`: live verification shall acquire data over local SNMP, detect flow
+  transitions, evaluate acceptance criteria, and preserve acquisition quality
+  evidence in reports.
+* `VB-013`: YAML respiratory profiles shall configure distinct synthetic lung
+  mechanics and cycle timing without implying clinical meaning.
+* `VB-014`: tests shall cover communication loss, stale data, recovery, adapter
+  switching and observed acquisition timing.
+
+The requirement-to-code-to-test mapping is maintained in
+[`requirements-traceability.csv`](requirements-traceability.csv). The live
+pipeline is also invoked by CI on a short synthetic smoke scenario; a successful
+local run is not evidence that the remote GitHub Actions job has run for an
+unpublished revision.
 
 ## Current demonstration acceptance checks
 

@@ -23,8 +23,20 @@ from pysnmp.hlapi.v3arch.asyncio import (
 from pysnmp.proto.rfc1902 import Integer32
 
 from ventbench.communication.agent import VirtualAgent
-from ventbench.communication.client import SnmpError, read_snapshot
-from ventbench.communication.schema import ROOT_OID, Scalar, Snapshot, VirtualVentilatorAdapter
+from ventbench.communication.client import (
+    SnmpError,
+    SnmpVentilatorDevice,
+    StaleMeasurementError,
+    read_snapshot,
+)
+from ventbench.communication.schema import (
+    CompactVentilatorAdapter,
+    ROOT_OID,
+    Scalar,
+    Snapshot,
+    VirtualVentilatorAdapter,
+    create_adapter,
+)
 from ventbench.simulation import load_scenario, run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +70,81 @@ def test_loopback_returns_simulation_snapshot_and_updates() -> None:
             agent.close()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    ("adapter_type", "pressure_tolerance", "flow_tolerance"),
+    [(VirtualVentilatorAdapter, 0.0005, 0.0005), (CompactVentilatorAdapter, 0.005, 0.00005)],
+)
+def test_distinct_adapter_oid_mappings_and_scaling(
+    adapter_type: type, pressure_tolerance: float, flow_tolerance: float
+) -> None:
+    scenario = load_scenario(ROOT / "scenarios" / "nominal.yaml")
+    sample = run(scenario)[149]
+    snapshot = Snapshot.from_simulation(sample, scenario)
+    adapter = adapter_type()
+    assert adapter_type.model_name != VirtualVentilatorAdapter.model_name or adapter_type is VirtualVentilatorAdapter
+    assert len({scalar.oid for scalar in adapter.scalars}) == len(adapter.scalars)
+    assert adapter.decode(adapter.encode(snapshot)).pressure_cm_h2o == pytest.approx(
+        snapshot.pressure_cm_h2o, abs=pressure_tolerance
+    )
+    assert adapter.decode(adapter.encode(snapshot)).flow_l_s == pytest.approx(
+        snapshot.flow_l_s, abs=flow_tolerance
+    )
+
+    async def exercise() -> None:
+        agent = VirtualAgent(snapshot, adapter)
+        await agent.start(0)
+        try:
+            device = SnmpVentilatorDevice(agent.port, adapter, stale_after_s=0.5)
+            received = await device.acquire()
+            assert received.device_name == adapter.model_name
+            assert received.snapshot.pressure_cm_h2o == pytest.approx(
+                snapshot.pressure_cm_h2o, abs=pressure_tolerance
+            )
+        finally:
+            agent.close()
+
+    asyncio.run(exercise())
+
+
+def test_stale_measurement_is_reported_then_recovers_on_device_progress() -> None:
+    scenario = load_scenario(ROOT / "scenarios" / "nominal.yaml")
+    samples = run(scenario)
+    snapshot = Snapshot.from_simulation(samples[0], scenario)
+
+    async def exercise() -> None:
+        agent = VirtualAgent(snapshot)
+        await agent.start(0)
+        compact_agent = VirtualAgent(snapshot, CompactVentilatorAdapter())
+        await compact_agent.start(0)
+        try:
+            device = SnmpVentilatorDevice(agent.port, stale_after_s=0.05)
+            first = await device.acquire()
+            await asyncio.sleep(0.06)
+            with pytest.raises(StaleMeasurementError):
+                await device.acquire()
+            agent.update(Snapshot.from_simulation(samples[1], scenario))
+            recovered = await device.acquire()
+            assert recovered.snapshot.time_s > first.snapshot.time_s
+            await asyncio.sleep(0.06)
+            with pytest.raises(StaleMeasurementError):
+                await device.acquire()
+            replacement = SnmpVentilatorDevice(
+                compact_agent.port, CompactVentilatorAdapter(), stale_after_s=0.05
+            )
+            switched = await replacement.acquire()
+            assert switched.device_name == "ventbench-compact"
+        finally:
+            agent.close()
+            compact_agent.close()
+
+    asyncio.run(exercise())
+
+
+def test_unknown_device_adapter_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Unknown virtual device"):
+        create_adapter("real-device")
 
 
 def test_unavailable_endpoint_times_out() -> None:
@@ -98,10 +185,16 @@ def test_missing_oid_is_a_protocol_error() -> None:
     snapshot = Snapshot.from_simulation(run(scenario)[0], scenario)
 
     class UnknownAdapter:
+        model_name = "unknown"
         scalars = (Scalar("missing", (1, 3, 6, 1, 3, 9999, 1, 42, 0), 1),)
 
-        def decode(self, values: tuple[int, ...]) -> Snapshot:
-            raise AssertionError("Missing OID must not be decoded")
+        @classmethod
+        def encode(cls, snapshot: Snapshot) -> tuple[int, ...]:
+            raise AssertionError(f"Unexpected encode request: {snapshot!r}")
+
+        @classmethod
+        def decode(cls, values: tuple[int, ...]) -> Snapshot:
+            raise AssertionError(f"Missing OID must not be decoded: {values!r}")
 
     async def exercise() -> None:
         agent = VirtualAgent(snapshot)

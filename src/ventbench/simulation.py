@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field, replace
 from math import isclose, isfinite
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import yaml
 
@@ -124,7 +124,8 @@ def load_scenario(path: Path) -> Scenario:
         raise ValueError("fault keys must be strings")
     fault_keys = {
         "start_s", "end_s", "leak_resistance", "resistance_multiplier",
-        "compliance_multiplier", "actuator_max", "pressure_sensor", "flow_sensor", "volume_sensor",
+        "compliance_multiplier", "actuator_max", "communication_loss",
+        "pressure_sensor", "flow_sensor", "volume_sensor",
     }
     if set(fault_data) - fault_keys:
         raise ValueError(f"unknown fault keys: {sorted(set(fault_data) - fault_keys)}")
@@ -135,6 +136,10 @@ def load_scenario(path: Path) -> Scenario:
             if not isinstance(value, dict) or set(value) - {"noise_std", "drift_per_s", "freeze"}:
                 raise ValueError(f"{key} must contain only noise_std, drift_per_s and freeze")
             fault_values[key] = SensorFault(**value)
+        elif key == "communication_loss":
+            if not isinstance(value, bool):
+                raise ValueError("faults.communication_loss must be a boolean")
+            fault_values[key] = value
         else:
             fault_values[key] = _number(value, f"faults.{key}")
     return Scenario(
@@ -170,11 +175,15 @@ class Sample:
 
 def run(scenario: Scenario, library: Path | None = None) -> list[Sample]:
     """Run a complete simulation, resetting the PID at each phase change."""
+    return list(iter_samples(scenario, library))
+
+
+def iter_samples(scenario: Scenario, library: Path | None = None) -> Iterator[Sample]:
+    """Yield samples as the virtual clock advances, preserving controller state."""
     lung = RCLung(scenario.lung)
     n = _steps(scenario.duration, scenario.dt, "duration")
     cycle = _steps(scenario.cycle, scenario.dt, "cycle")
     inspiration = _steps(scenario.inspiration, scenario.dt, "inspiration")
-    samples: list[Sample] = []
     previous_phase = ""
     measured_pressure = lung.pressure
     pressure_sensor = Sensor(scenario.faults.pressure_sensor, scenario.seed * 3)
@@ -209,12 +218,11 @@ def run(scenario: Scenario, library: Path | None = None) -> list[Sample]:
             measured_pressure = pressure_sensor.measure(state.pressure, elapsed, active)
             measured_flow = flow_sensor.measure(state.flow, elapsed, active)
             measured_volume = volume_sensor.measure(state.volume, elapsed, active)
-            samples.append(Sample(
+            yield Sample(
                 (index + 1) * scenario.dt, phase, state.pressure, state.flow,
                 state.volume, setpoint, source, state.leak_flow,
                 measured_pressure, measured_flow, measured_volume,
                 lung.parameters.resistance, lung.parameters.compliance,
                 ",".join(scenario.faults.labels()) if active else "",
                 command, source < command,
-            ))
-    return samples
+            )
