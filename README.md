@@ -10,22 +10,19 @@ synthetic acceptance checks, and a Streamlit dashboard.
 
 ## Current status
 
-Working: deterministic RC lung, passive expiration, optional constant leak and
-static resistance-increase obstruction scenario,
-breathing-cycle state machine, native C++ PID with saturation and conditional
-integration, YAML scenarios, two configurable demonstration checks, CSV and
-self-contained HTML reports, and a dashboard comparing the selected scenario
-with a default nominal run. A read-only local SNMPv2c agent exposes a fixed
-simulation snapshot; a PySNMP client and experimental MIB are included. Python
-and Google Test tests and a GitHub Actions workflow are included.
-The dashboard also shows causal flow filtering and illustrative sign-transition
-detection.
+Working: RC lung, breathing-cycle state machine, native C++ PID, seeded sensor
+noise/drift/freeze, timed leak, obstruction, compliance and actuator faults,
+local SNMP packet-loss injection, filtering, flow-sign detection, and tracking
+and finite-window response analysis. YAML scenarios, configurable synthetic
+verdicts, a seven-case verification suite, CSV/HTML/JSON reports, and a
+Streamlit dashboard are included.
 
-Not implemented: live SNMP streaming or adapters for other models; stochastic
-sensor faults and seed handling; time-varying mechanics or obstruction;
-communication-loss injection; robust phase detection under faults;
-comprehensive response time/stability analysis; clinical or regulatory validation. See
-[roadmap](docs/roadmap.md) for milestones and acceptance criteria.
+Limitations: the SNMP agent serves fixed snapshots, not live streaming; no
+other device adapters are implemented. Phase inference has not been validated
+for arbitrary faults. Finite-window response metrics do not prove stability.
+The project is not clinically or regulatorily validated. The GitHub Actions
+workflow is configured, but its execution on GitHub requires publishing the
+current changes. See [roadmap](docs/roadmap.md) for milestone evidence.
 
 ## Architecture
 
@@ -79,6 +76,7 @@ export PYTHONPATH=src
 python -m ventbench scenarios/nominal.yaml --output results/nominal
 python -m ventbench scenarios/leak.yaml --output results/leak
 python -m ventbench scenarios/obstruction.yaml --output results/obstruction
+python -m ventbench.verification --output results/suite
 streamlit run dashboard/app.py
 ```
 
@@ -87,8 +85,42 @@ directory. It exits with status 1 if any criterion fails; invalid configuration
 or unavailable native libraries are reported as errors. Thresholds can be
 changed in `config/thresholds.yaml` or selected using `--thresholds PATH`.
 Results and build directories are excluded from Git. The dashboard can adjust
-resistance, compliance and inspiratory target; it compares against the
-unchanged default nominal scenario and offers both downloads.
+resistance, compliance, inspiratory target and seed; it compares against the
+unchanged default nominal scenario and offers both downloads. Timed fault
+settings are specified in scenario YAML. The dashboard shades configured
+fault intervals and overlays physical truth and measurements; shading is not
+an automatically detected anomaly.
+
+The suite manifest defines expected individual performance verdicts. The
+included actuator fault intentionally fails `DEMO-001`; the suite reports a
+regression PASS when this expected failure is observed. `results/suite/suite.json`
+records each configuration, measurement, threshold and actual/expected
+verdict, alongside per-case CSV and HTML reports.
+
+Example additions to a scenario:
+
+```yaml
+seed: 42
+faults:
+  start_s: 4.0
+  end_s: 12.0
+  leak_resistance: 15.0
+  resistance_multiplier: 2.0
+  compliance_multiplier: 0.6
+  actuator_max: 9.0
+  pressure_sensor: {noise_std: 0.2, drift_per_s: 0.3}
+  flow_sensor: {noise_std: 0.03}
+  volume_sensor: {freeze: true}
+```
+
+Faults are active on `[start_s, end_s)`; endpoints must align with the timestep.
+The sensor values and downstream actuator limit are synthetic. See the
+[technical specification](docs/technical-specification.md) for units, sampling
+timing, controller feedback and limitations.
+
+![Nominal dashboard overview](docs/dashboard.png)
+
+![Pressure measurements during a synthetic sensor fault](docs/dashboard-sensor.png)
 
 The flow chart overlays a five-sample causal moving average and sign
 transitions inferred using a 0.02 L/s hysteresis threshold. The filter starts
@@ -119,6 +151,10 @@ available port and prints it. The agent publishes a **fixed** simulation sample:
 it does not advance over time. Python integrations can explicitly call
 `VirtualAgent.update()` on the agent's event loop. A single multi-OID GET
 returns a coherent snapshot; failures, unknown objects and timeouts are errors.
+SNMP pressure, flow and volume are sensor measurements, including injected
+sensor faults, not the physical ground truth. To simulate total communication
+loss, add `--drop-requests` to `serve`; the client times out. In Python,
+`VirtualAgent.set_communication_loss(True/False)` toggles and recovers loss.
 
 The protocol is SNMPv2c with the public community and no encryption or
 authentication. It is intentionally loopback-only, read-only, and unsuitable
@@ -140,15 +176,13 @@ and PySNMP timer resolution add overhead.
 With the included scenarios, a 0.01 s step and a 20 s simulation produce five
 complete inspirations:
 
-| Metric | Nominal | Leak |
-|---|---:|---:|
-| Mean absolute end-inspiration pressure error (cmH2O) | 0.883 | 1.825 |
-| Mean end-inspiration volume above rest (L) | 0.456 | 0.409 |
-| Maximum inspiratory overshoot (cmH2O) | 0.000 | 0.000 |
-| Demonstration checks | PASS | PASS |
+| Metric | Nominal | Leak | Actuator fault |
+|---|---:|---:|---:|
+| Mean absolute end-inspiration pressure error (cmH2O) | 0.883 | 1.825 | 4.067 |
+| `DEMO-001` (limit 2.0 cmH2O) | PASS | PASS | FAIL |
+| `DEMO-002` overshoot (limit 1.0 cmH2O) | PASS | PASS | PASS |
 
 These are results of this simplified closed-loop model, not performance of a
-real ventilator. Both scenarios pass the deliberately permissive default
-thresholds, so this example does **not** claim leak detection. Refer to the
-report for actual thresholds and data. A dashboard screenshot is not yet
-included; run the application locally to inspect it.
+real ventilator. Nominal and leak scenarios both pass the deliberately
+permissive default thresholds, so this example does **not** claim leak
+detection. Refer to the report for actual thresholds and data.

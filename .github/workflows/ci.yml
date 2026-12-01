@@ -18,3 +18,10 @@ jobs:
       - run: ctest --test-dir build/cpp --output-on-failure
       - run: python -m pytest -q
       - run: PYTHONPATH=src python -m ventbench scenarios/nominal.yaml --output results/nominal
+      - run: PYTHONPATH=src python -m ventbench.verification --output results/suite
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulation-verification-results
+          path: results/
+          if-no-files-found: warn

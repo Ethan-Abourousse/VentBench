@@ -1,6 +1,7 @@
 """Verification and export tests."""
 
 import csv
+import math
 from dataclasses import replace
 from pathlib import Path
 
@@ -42,3 +43,25 @@ def test_failure_threshold_and_no_complete_inspiration() -> None:
     assert not verdicts[0].passed
     with pytest.raises(ValueError, match="No complete"):
         analyze([replace(samples[0], phase="inspiration")])
+
+
+def test_response_metrics_and_unattained_target() -> None:
+    sample = run(load_scenario(ROOT / "scenarios" / "nominal.yaml"))[0]
+    inspiration = [
+        replace(sample, time_s=float(index + 1), phase="inspiration",
+                pressure_cm_h2o=pressure, measured_pressure_cm_h2o=pressure + 1,
+                setpoint_cm_h2o=10.0)
+        for index, pressure in enumerate([0.0, 5.0, 9.0, 10.0])
+    ]
+    expiration = replace(inspiration[-1], time_s=5.0, phase="expiration")
+    metrics = analyze(inspiration + [expiration])
+    assert metrics.inspiratory_rmse_cm_h2o == pytest.approx(math.sqrt(31.5))
+    assert metrics.inspiratory_error_bias_cm_h2o == -4.0
+    assert metrics.mean_sensor_error_cm_h2o == 1.0
+    assert metrics.mean_rise_time_90_s == 2.0
+    assert metrics.inspirations_reaching_90 == 1
+    assert metrics.mean_settling_time_5pct_s == 3.0
+    unsettled = analyze(inspiration[:2] + [expiration])
+    assert unsettled.mean_rise_time_90_s is None
+    assert unsettled.mean_settling_time_5pct_s is None
+    assert unsettled.inspirations_reaching_90 == 0

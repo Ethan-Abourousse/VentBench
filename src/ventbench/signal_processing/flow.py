@@ -16,6 +16,17 @@ class FlowTransition:
     phase: Literal["inspiration", "expiration"]
 
 
+@dataclass(frozen=True)
+class TransitionAssessment:
+    """Detection counts against known simulator phase transitions."""
+
+    expected: int
+    matched: int
+    missed: int
+    extra: int
+    max_delay_samples: int | None
+
+
 def moving_average(values: Iterable[float], window: int) -> list[float]:
     """Apply a causal moving mean; use shorter windows at the start."""
     if isinstance(window, bool) or not isinstance(window, int) or window < 1:
@@ -62,3 +73,41 @@ def detect_phases(
         phase = next_phase
         phases.append(phase)
     return phases, transitions
+
+
+def assess_transitions(
+    reference: list[str], detected: list[FlowTransition], max_delay: int
+) -> TransitionAssessment:
+    """Match detected flips to simulation ground truth within a causal window."""
+    if isinstance(max_delay, bool) or not isinstance(max_delay, int) or max_delay < 0:
+        raise ValueError("max_delay must be a nonnegative integer")
+    if any(phase not in ("inspiration", "expiration") for phase in reference):
+        raise ValueError("reference contains an unknown phase")
+    if any(
+        event.phase not in ("inspiration", "expiration") or event.index < 0 or event.index >= len(reference)
+        or (i > 0 and event.index <= detected[i - 1].index)
+        for i, event in enumerate(detected)
+    ):
+        raise ValueError("detected transitions must be ordered valid phase events")
+    expected = [
+        (index, reference[index])
+        for index in range(1, len(reference))
+        if reference[index] != reference[index - 1]
+    ]
+    unmatched = set(range(len(expected)))
+    delays = []
+    extra = 0
+    for event in detected:
+        matching = next(
+            (i for i in sorted(unmatched)
+             if expected[i][1] == event.phase and 0 <= event.index - expected[i][0] <= max_delay),
+            None,
+        )
+        if matching is None:
+            extra += 1
+        else:
+            unmatched.remove(matching)
+            delays.append(event.index - expected[matching][0])
+    return TransitionAssessment(
+        len(expected), len(delays), len(unmatched), extra, max(delays) if delays else None
+    )

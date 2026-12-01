@@ -29,8 +29,8 @@ The simulation owns virtual time: no wall-clock timing is required for numerical
 results. The controller does not depend on Python or the lung model. A narrow
 C ABI allows Python to invoke a compiled C++ library with `ctypes`. SNMP is
 an optional read-only observation boundary, not a control loop or a real-device
-integration. Scenarios define the step size, duration, lung, controller and
-breathing profile. Stochastic faults and seed configuration are planned.
+integration. Scenarios define the step size, duration, lung, controller,
+breathing profile, random seed and optional time-bounded faults.
 
 ## Physics and numerical assumptions
 
@@ -54,7 +54,8 @@ PEEP, allowing passive exhalation. Pressure is alveolar model pressure;
 flow is circuit flow entering the lung, before the leak.
 The obstruction scenario represents a static increase in total series
 resistance. The model does not distinguish an obstructed circuit from increased
-airway resistance and does not model a time-varying or nonlinear blockage.
+airway resistance and does not model nonlinear blockage. Timed resistance and
+compliance changes are instantaneous piecewise-constant steps.
 Closed-loop compensation can reverse the ordering of nominal and obstructed
 volumes later in inspiration, so the first-inspiration transient and slower
 passive expiration, rather than a universal volume decrease, are checked.
@@ -65,8 +66,56 @@ parameters are demonstrator parameters, not clinical tuning.
 
 Samples are stamped at the end of each timestep; flow values are evaluated at
 the start of that timestep. The simulation requires a timestep no greater than
-one tenth of the effective RC time constant, including the leak conductance.
+one tenth of the effective RC time constant, including the leak conductance
+(a relative tolerance of 1e-12 handles floating-point boundary rounding).
 Phase lengths and total duration must be whole numbers of timesteps.
+
+## Fault injection and measurement timing
+
+The optional `faults` mapping is active on the half-open interval `[start_s,
+end_s)` as evaluated at the beginning of each step; endpoints must align with
+the timestep and a missing `end_s` means the end of the simulation. The integer
+`seed` defaults to zero. Resistance and compliance multipliers, a parallel
+leak resistance and a downstream actuator pressure limit can be combined.
+Baseline and injected leaks are parallel conductances. The model retains
+volume when compliance changes, so alveolar pressure can jump instantaneously.
+
+Each pressure, flow or volume sensor can have Gaussian `noise_std`, linear
+`drift_per_s`, and `freeze`. Drift starts at zero at fault entry; freezing latches
+the first affected reading including any noise and drift, until fault exit.
+Sensor random generators are independent and deterministically seeded from
+the scenario seed. The three measured values are stored separately from
+physical values. A measurement is generated after the model step, using the
+fault state and elapsed drift time at that step's start. Pressure feedback uses
+the preceding measurement; the initial feedback is the undistorted resting
+pressure. Flow represents the beginning of the step even though its sample is
+stamped at the end.
+
+`controller_command_cm_h2o` is the PID output before the optional downstream
+actuator fault; `source_pressure_cm_h2o` is the applied value.
+`actuator_limited` records when the fault reduces the command. The PID's own
+anti-windup is aware of its configured output limits but **not** of an
+unexpected downstream fault limit; integrator windup during that fault is
+therefore possible and is part of this simplified fault simulation.
+
+The SNMP snapshot exposes sensor measurements rather than physical ground
+truth, and the sample's actual resistance and compliance. Explicit packet loss
+is separate from virtual time: `VirtualAgent.set_communication_loss` drops
+requests until disabled; a client observes a timeout rather than stale data.
+
+## Performance metrics
+
+Tracking error uses true alveolar pressure minus target during complete
+inspirations. The analysis reports RMSE, mean signed bias, population standard
+deviation, mean sensor error and maximum positive overshoot. For each complete
+inspiration, the first observed pressure is the baseline; rise time is the
+first time it reaches 90% of the baseline-to-target span. Settling time is the
+first sample after which pressure stays within 5% of that span until the
+observed end of inspiration. If the span is nonpositive, or the condition is
+not reached, that breath is excluded from that mean and its count is reported;
+if no breath qualifies the mean is `null`. These finite-window indicators do
+not establish asymptotic stability, guarantee future behavior, or constitute
+clinical assessments.
 
 ## Flow processing
 
@@ -79,6 +128,10 @@ reported only after an established state switches. Filtering and threshold
 crossings introduce latency and may misclassify flow during leaks, near-zero
 flow or other faults. The detector is a signal-processing demonstration, not
 a clinical phase detector; verification verdicts use simulated phases.
+The dashboard compares detected flips with commanded simulation phase
+transitions, matching each within ten samples after the expected transition.
+Unmatched expected transitions are missed; unmatched detections are extra.
+This comparison relies on simulation ground truth and is not an alarm.
 
 ## Interfaces and quality requirements
 
@@ -87,8 +140,9 @@ a clinical phase detector; verification verdicts use simulated phases.
 * `VB-002`: identical scenario and seed shall produce identical samples.
 * `VB-003`: simulations shall produce timestamp, phase, pressure, flow, volume,
   setpoint and actuator command with explicit units.
-* `VB-004`: controller output shall respect actuator limits; integrator shall
-  not wind up further when saturated.
+* `VB-004`: controller output shall respect configured controller limits; its
+  integrator shall not wind up further into those limits. A downstream actuator
+  fault is separately observable and is not fed back to anti-windup.
 * `VB-005`: faults shall be independently selectable and their effects
   observable, without silently replacing invalid inputs.
 * `VB-006`: acceptance results shall identify requirement, measurement,

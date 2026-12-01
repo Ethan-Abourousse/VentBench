@@ -1,8 +1,9 @@
 """Simple engineering metrics and configurable acceptance checks."""
 
 from dataclasses import dataclass
-from math import isfinite
+from math import isfinite, sqrt
 from pathlib import Path
+from statistics import fmean, pstdev
 
 import yaml
 
@@ -17,6 +18,14 @@ class Metrics:
     mean_end_inspiration_error_cm_h2o: float
     max_overshoot_cm_h2o: float
     mean_end_inspiration_volume_l: float
+    inspiratory_rmse_cm_h2o: float
+    inspiratory_error_bias_cm_h2o: float
+    inspiratory_error_std_cm_h2o: float
+    mean_sensor_error_cm_h2o: float
+    mean_rise_time_90_s: float | None
+    inspirations_reaching_90: int
+    mean_settling_time_5pct_s: float | None
+    inspirations_settled: int
 
 
 @dataclass(frozen=True)
@@ -47,11 +56,43 @@ def analyze(samples: list[Sample]) -> Metrics:
     if not completed:
         raise ValueError("No complete inspiration followed by expiration")
     ends = [breath[-1] for breath in completed]
+    points = [sample for breath in completed for sample in breath]
+    errors = [sample.pressure_cm_h2o - sample.setpoint_cm_h2o for sample in points]
+    rises = []
+    settling_times = []
+    for breath in completed:
+        start = breath[0].pressure_cm_h2o
+        target = breath[0].setpoint_cm_h2o
+        span = target - start
+        if span <= 0:
+            continue
+        rise = next(
+            (sample.time_s - breath[0].time_s for sample in breath
+             if sample.pressure_cm_h2o >= start + 0.9 * span),
+            None,
+        )
+        if rise is not None:
+            rises.append(rise)
+        band = 0.05 * span
+        last_outside = max(
+            (i for i, sample in enumerate(breath) if abs(sample.pressure_cm_h2o - target) > band),
+            default=-1,
+        )
+        if last_outside + 1 < len(breath):
+            settling_times.append(breath[last_outside + 1].time_s - breath[0].time_s)
     return Metrics(
         len(completed),
         sum(abs(s.setpoint_cm_h2o - s.pressure_cm_h2o) for s in ends) / len(ends),
         max(0.0, max(s.pressure_cm_h2o - s.setpoint_cm_h2o for breath in completed for s in breath)),
         sum(s.volume_l for s in ends) / len(ends),
+        sqrt(fmean(error * error for error in errors)),
+        fmean(errors),
+        pstdev(errors),
+        fmean(sample.measured_pressure_cm_h2o - sample.pressure_cm_h2o for sample in points),
+        fmean(rises) if rises else None,
+        len(rises),
+        fmean(settling_times) if settling_times else None,
+        len(settling_times),
     )
 
 

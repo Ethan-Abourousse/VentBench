@@ -36,9 +36,9 @@ class Snapshot:
     def from_simulation(cls, sample: Sample, scenario: Scenario) -> "Snapshot":
         """Create a snapshot from actual simulation output."""
         return cls(
-            sample.time_s, sample.pressure_cm_h2o, sample.flow_l_s,
-            sample.volume_l, sample.setpoint_cm_h2o, sample.phase,
-            scenario.lung.resistance, scenario.lung.compliance, scenario.lung.peep,
+            sample.time_s, sample.measured_pressure_cm_h2o, sample.measured_flow_l_s,
+            sample.measured_volume_l, sample.setpoint_cm_h2o, sample.phase,
+            sample.resistance_cm_h2o_s_l, sample.compliance_l_per_cm_h2o, scenario.lung.peep,
         )
 
 

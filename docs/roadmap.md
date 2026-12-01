@@ -13,20 +13,21 @@ numbers below are synthetic engineering criteria, not clinical requirements.
    loopback; an unavailable endpoint produces a bounded timeout; MIB and
    adapter mapping are documented. This is a fixed-snapshot, read-only
    demonstrator, not live monitoring or real-device compatibility.
-5. **Faults and signals (in progress):** leak and static resistance-increase
-   obstruction are modeled; causal filtering and flow-sign transitions are
-   tested on known signals and the included degraded scenarios. Remaining:
-   reproducible noise and sensor faults, broader degraded-scenario phase
-   evaluation, and additional tracking/statistical analysis.
-6. **Verification:** nominal, boundary and degraded scenarios are run through
-   configurable thresholds; intentional failures return FAIL; requirements,
-   tests and results are traceable.
-7. **Dashboard and reports:** one scenario can be run and plotted locally;
-   CSV and self-contained HTML include samples, parameters and verdicts;
-   nominal/degraded comparison uses the same runner.
+5. **Faults and signals:** timed leak, obstruction, compliance change, actuator
+   limitation, seeded sensor faults and SNMP packet loss have focused tests.
+   Filtering and flow-sign transitions are checked on known and selected
+   simulated signals; tracking statistics and finite-window response metrics
+   have known-signal tests.
+6. **Verification:** the seven-case suite includes nominal, timestep boundary
+   and degraded scenarios. It records individual actual and expected verdicts,
+   measurements and configuration, and checks an expected performance failure.
+7. **Dashboard and reports:** the dashboard compares nominal and degraded
+   signals, measurements, fault intervals and performance. CSV, HTML and suite
+   JSON record parameters, measurements and verdicts.
 8. **Documentation and CI:** setup, equations, limitations, measured example
-   results, dashboard imagery, requirements, test plan and simplified FMEA are
-   available; CI builds C++ and runs Python and C++ tests.
+   results, dashboard captures, requirements, test plan and simplified FMEA are
+   included. CI is configured to build C++, run both test suites and upload
+   simulation results; its GitHub execution requires publishing these changes.
 
 Advanced features are deliberately not considered complete merely because a
 folder or placeholder exists.

@@ -12,7 +12,7 @@ from ventbench.communication.schema import Snapshot
 from ventbench.simulation import load_scenario, run
 
 
-async def serve(scenario_path: Path, sample_index: int, port: int) -> None:
+async def serve(scenario_path: Path, sample_index: int, port: int, drop_requests: bool = False) -> None:
     """Expose one fixed simulated sample until interrupted."""
     scenario = load_scenario(scenario_path)
     samples = run(scenario)
@@ -21,6 +21,8 @@ async def serve(scenario_path: Path, sample_index: int, port: int) -> None:
     agent = VirtualAgent(Snapshot.from_simulation(samples[sample_index], scenario))
     await agent.start(port)
     try:
+        if drop_requests:
+            agent.set_communication_loss(True)
         print(f"SNMPv2c agent on 127.0.0.1:{agent.port}; sample {sample_index}", flush=True)
         await asyncio.Event().wait()
     finally:
@@ -35,6 +37,7 @@ def main() -> None:
     agent_parser.add_argument("scenario", type=Path)
     agent_parser.add_argument("--sample-index", type=int, default=0)
     agent_parser.add_argument("--port", type=int, default=1161)
+    agent_parser.add_argument("--drop-requests", action="store_true", help="Simulate total communication loss")
     client_parser = commands.add_parser("read", help="Read a snapshot over SNMP")
     client_parser.add_argument("--port", type=int, default=1161)
     client_parser.add_argument("--timeout", type=float, default=1.0)
@@ -42,7 +45,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "serve":
         try:
-            asyncio.run(serve(args.scenario, args.sample_index, args.port))
+            asyncio.run(serve(args.scenario, args.sample_index, args.port, args.drop_requests))
         except KeyboardInterrupt:
             print("\nSNMP agent stopped.")
     else:

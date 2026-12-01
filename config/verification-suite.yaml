@@ -1,0 +1,24 @@
+# Expected results are synthetic regression expectations, not safety claims.
+thresholds: thresholds.yaml
+cases:
+  - id: nominal
+    scenario: ../scenarios/nominal.yaml
+    expected: {DEMO-001: PASS, DEMO-002: PASS}
+  - id: boundary
+    scenario: ../scenarios/boundary.yaml
+    expected: {DEMO-001: PASS, DEMO-002: PASS}
+  - id: leak
+    scenario: ../scenarios/leak.yaml
+    expected: {DEMO-001: PASS, DEMO-002: PASS}
+  - id: obstruction
+    scenario: ../scenarios/obstruction.yaml
+    expected: {DEMO-001: PASS, DEMO-002: PASS}
+  - id: sensor_fault
+    scenario: ../scenarios/sensor_fault.yaml
+    expected: {DEMO-001: PASS, DEMO-002: PASS}
+  - id: dynamic_lung
+    scenario: ../scenarios/dynamic_lung.yaml
+    expected: {DEMO-001: PASS, DEMO-002: PASS}
+  - id: actuator_fault
+    scenario: ../scenarios/actuator_fault.yaml
+    expected: {DEMO-001: FAIL, DEMO-002: PASS}

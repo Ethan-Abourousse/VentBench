@@ -53,3 +53,10 @@ def test_timestep_limit_includes_leak_conductance() -> None:
     lung = RCLung(LungParameters(10.0, 0.05, 5.0, leak_resistance=10.0))
     with pytest.raises(ValueError, match="effective RC"):
         lung.step(15.0, 0.03)
+
+
+def test_timestep_exactly_at_limit_is_accepted() -> None:
+    lung = RCLung(LungParameters(10.0, 0.05, 5.0))
+    assert lung.step(15.0, 0.05).volume > 0
+    with pytest.raises(ValueError, match="effective RC"):
+        lung.step(15.0, 0.050001)

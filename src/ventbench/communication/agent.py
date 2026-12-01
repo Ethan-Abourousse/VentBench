@@ -1,14 +1,18 @@
 """Read-only SNMPv2c agent exposing an explicit simulation snapshot."""
 
 import asyncio
+import logging
 import socket
 
 from pysnmp.carrier.asyncio.dgram import udp
+from pysnmp.carrier.base import AbstractTransportAddress
 from pysnmp.entity import config, engine
 from pysnmp.entity.rfc3413 import cmdrsp, context
 from pysnmp.proto.api import v2c
 
 from ventbench.communication.schema import ROOT_OID, Snapshot, VirtualVentilatorAdapter
+
+logger = logging.getLogger(__name__)
 
 
 class VirtualAgent:
@@ -19,6 +23,7 @@ class VirtualAgent:
         self._engine: engine.SnmpEngine | None = None
         self._port: int | None = None
         self._responders: list[object] = []
+        self._communication_lost = False
 
     @property
     def port(self) -> int:
@@ -30,6 +35,13 @@ class VirtualAgent:
     def update(self, snapshot: Snapshot) -> None:
         """Replace all fields on the agent's event loop; callers control virtual time."""
         self._values = VirtualVentilatorAdapter.encode(snapshot)
+
+    def set_communication_loss(self, enabled: bool) -> None:
+        """Enable or disable deliberate packet loss on the agent's event loop."""
+        if not isinstance(enabled, bool):
+            raise ValueError("communication loss must be a boolean")
+        self._communication_lost = enabled
+        logger.warning("Simulated SNMP communication loss %s", "enabled" if enabled else "disabled")
 
     async def start(self, port: int = 1161) -> None:
         """Bind and start the agent, or raise on a bind/configuration error."""
@@ -44,7 +56,14 @@ class VirtualAgent:
             sock.bind(("127.0.0.1", port))
             bound_port = sock.getsockname()[1]
             sock.setblocking(False)
-            protocol = udp.UdpTransport()
+            agent = self
+
+            class FaultTransport(udp.UdpTransport):
+                def datagram_received(self, datagram: bytes, transportAddress: AbstractTransportAddress) -> None:
+                    if not agent._communication_lost:
+                        super().datagram_received(datagram, transportAddress)
+
+            protocol = FaultTransport()
             await asyncio.get_running_loop().create_datagram_endpoint(lambda: protocol, sock=sock)
             config.add_transport(snmp_engine, udp.DOMAIN_NAME, protocol)
             config.add_v1_system(snmp_engine, "ventbench-local", "public")
@@ -54,8 +73,6 @@ class VirtualAgent:
             MibScalar, MibScalarInstance = builder.import_symbols(
                 "SNMPv2-SMI", "MibScalar", "MibScalarInstance"
             )
-            agent = self
-
             class SnapshotInstance(MibScalarInstance):
                 def __init__(self, oid: tuple[int, ...], index: int) -> None:
                     super().__init__(oid, (0,), v2c.Integer32(0))

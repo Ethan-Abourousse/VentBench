@@ -1,0 +1,20 @@
+# Synthetic actuator limitation during several cycles.
+dt: 0.01
+duration: 20.0
+cycle: 4.0
+inspiration: 1.5
+target: 15.0
+seed: 0
+lung:
+  resistance: 10.0
+  compliance: 0.05
+  peep: 5.0
+pid:
+  kp: 2.0
+  ki: 2.0
+  kd: 0.0
+  maximum_pressure: 30.0
+faults:
+  start_s: 4.0
+  end_s: 16.0
+  actuator_max: 9.0

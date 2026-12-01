@@ -1,7 +1,7 @@
 """Single-compartment lung model using litres, seconds and cmH2O."""
 
 from dataclasses import dataclass
-from math import isfinite
+from math import isclose, isfinite
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,17 @@ class LungParameters:
             not isfinite(self.leak_resistance) or self.leak_resistance <= 0
         ):
             raise ValueError("leak_resistance must be finite and positive")
+
+    def validate_timestep(self, dt: float) -> None:
+        """Check the conservative Euler timestep bound, including leaks."""
+        if not isfinite(dt) or dt <= 0:
+            raise ValueError("dt must be finite and positive")
+        conductance = 1 / self.resistance
+        if self.leak_resistance is not None:
+            conductance += 1 / self.leak_resistance
+        ratio = dt * conductance / self.compliance
+        if ratio > 0.1 and not isclose(ratio, 0.1, rel_tol=1e-12):
+            raise ValueError("dt must not exceed one tenth of the effective RC time constant")
 
 
 @dataclass(frozen=True)
@@ -58,14 +69,8 @@ class RCLung:
         """
         if not isfinite(source_pressure) or source_pressure < 0:
             raise ValueError("source_pressure must be finite and nonnegative")
-        if not isfinite(dt) or dt <= 0:
-            raise ValueError("dt must be finite and positive")
         p = self.parameters
-        conductance = 1 / p.resistance
-        if p.leak_resistance is not None:
-            conductance += 1 / p.leak_resistance
-        if dt * conductance / p.compliance > 0.1:
-            raise ValueError("dt must not exceed one tenth of the effective RC time constant")
+        p.validate_timestep(dt)
         flow = (source_pressure - self.pressure) / p.resistance
         leak_flow = (
             max(self.pressure - p.peep, 0) / p.leak_resistance

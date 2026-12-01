@@ -73,6 +73,26 @@ def test_unavailable_endpoint_times_out() -> None:
     asyncio.run(exercise())
 
 
+def test_injected_communication_loss_and_recovery() -> None:
+    scenario = load_scenario(ROOT / "scenarios" / "nominal.yaml")
+    snapshot = Snapshot.from_simulation(run(scenario)[0], scenario)
+
+    async def exercise() -> None:
+        agent = VirtualAgent(snapshot)
+        await agent.start(0)
+        try:
+            assert (await read_snapshot(agent.port, timeout=0.3)).phase == "inspiration"
+            agent.set_communication_loss(True)
+            with pytest.raises(SnmpError, match="communication error"):
+                await read_snapshot(agent.port, timeout=0.15)
+            agent.set_communication_loss(False)
+            assert (await read_snapshot(agent.port, timeout=0.3)).phase == "inspiration"
+        finally:
+            agent.close()
+
+    asyncio.run(exercise())
+
+
 def test_missing_oid_is_a_protocol_error() -> None:
     scenario = load_scenario(ROOT / "scenarios" / "nominal.yaml")
     snapshot = Snapshot.from_simulation(run(scenario)[0], scenario)
